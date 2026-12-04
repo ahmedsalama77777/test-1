@@ -11,14 +11,14 @@ const {
     downloadMediaMessage,
     makeCacheableSignalKeyStore
 } = require('@whiskeysockets/baileys');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { GoogleGenAI } = require('@google/genai');
 
 const CONFIG = {
     PORT: process.env.PORT || 3000,
-    GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+    GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
     ALAA_NUMBER: '201505604522',
     AUTH_DIR: path.join(__dirname, 'auth_info'),
-    MAX_HISTORY: 25
+    MAX_HISTORY: 20
 };
 
 if (!CONFIG.GEMINI_API_KEY) {
@@ -26,7 +26,7 @@ if (!CONFIG.GEMINI_API_KEY) {
     process.exit(1);
 }
 
-const genAI = new GoogleGenerativeAI(CONFIG.GEMINI_API_KEY);
+const ai = new GoogleGenAI({ apiKey: CONFIG.GEMINI_API_KEY });
 
 const SYSTEM_PROMPT = `أنت مساعد ذكي شخصي متطور على واتساب، برمجك "أحمد" للرد بذكاء وخفة دم في وقت انشغاله.
 1. التمييز الدقيق بين المذكر والمؤنث: حلل صيغة كلام المتحدث، مفرداته، اسم حسابه، ونبرة صوته في الريكوردات. خاطب الشاب بصيغة المذكر (يا صاحبي، منور) والفتاة بصيغة المؤنث بكل ذوق.
@@ -37,7 +37,7 @@ const SYSTEM_PROMPT = `أنت مساعد ذكي شخصي متطور على وا�
 
 if (!fs.existsSync(CONFIG.AUTH_DIR)) fs.mkdirSync(CONFIG.AUTH_DIR, { recursive: true });
 
-const BOT_STATE = { status: 'connecting', qr: null, number: null, messagesCount: 0 };
+const BOT_STATE = { status: 'connecting', qr: null, number: null, messagesCount: 0, lastError: 'لا يوجد' };
 const chatHistories = new Map();
 
 function getHistory(jid) {
@@ -53,22 +53,33 @@ function saveToHistory(jid, role, text) {
 
 async function askGemini(jid, userParts, logText) {
     try {
-        const model = genAI.getGenerativeModel({
+        const history = getHistory(jid);
+        const contents = [
+            ...history,
+            { role: 'user', parts: userParts }
+        ];
+
+        const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash',
-            systemInstruction: SYSTEM_PROMPT
+            contents: contents,
+            config: {
+                systemInstruction: SYSTEM_PROMPT,
+                temperature: 0.85,
+                maxOutputTokens: 1024
+            }
         });
-        const chat = model.startChat({
-            history: getHistory(jid),
-            generationConfig: { temperature: 0.85, topP: 0.95, maxOutputTokens: 1024 }
-        });
-        const result = await chat.sendMessage(userParts);
-        const reply = result.response.text();
+
+        const reply = response.text;
+        if (!reply) throw new Error('استجابة فارغة');
+
         saveToHistory(jid, 'user', logText);
         saveToHistory(jid, 'model', reply);
+        BOT_STATE.lastError = 'يعمل بنجاح ✅';
         return reply;
     } catch (err) {
         console.error('Gemini Error:', err.message);
-        return 'ثواني الشبكة بتاخد نفس عميق.. ابعت تاني كده وأنا معاك! 😅✨';
+        BOT_STATE.lastError = err.message;
+        return `⚠️ تعذر الاتصال بالذكاء الاصطناعي:\n${err.message}`;
     }
 }
 
@@ -180,7 +191,7 @@ async function startWhatsApp() {
                     await sock.presenceSubscribe(remoteJid);
                     await sock.sendPresenceUpdate('composing', remoteJid);
                     const fullPrompt = `${contextHint}\nرسالة المتحدث: ${text.trim()}`;
-                    const reply = await askGemini(remoteJid, [fullPrompt], fullPrompt);
+                    const reply = await askGemini(remoteJid, [{ text: fullPrompt }], fullPrompt);
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                     await sock.sendPresenceUpdate('paused', remoteJid);
                 }
@@ -200,10 +211,3 @@ app.get('/', async (req, res) => {
     } else if (BOT_STATE.status === 'connected') {
         body = `<h2 style="color:#4ade80;">✅ البوت الذكي متصل ويعمل بنجاح! (${BOT_STATE.number})</h2>`;
     }
-    res.send(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta http-equiv="refresh" content="8"><title>Patrick & Bardock AI</title></head><body style="background:#0f172a;color:#fff;font-family:Tahoma;text-align:center;padding:40px;"><div style="max-width:450px;margin:auto;background:#1e293b;padding:25px;border-radius:16px;"><h1>🎩 مساعد باتريك & باردوك الذكي</h1>${body}<p>الرسائل المعالجة: <b>${BOT_STATE.messagesCount}</b></p></div></body></html>`);
-});
-
-app.listen(CONFIG.PORT, () => {
-    console.log(`Server running on ${CONFIG.PORT}`);
-    startWhatsApp();
-});
