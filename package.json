@@ -1,7 +1,7 @@
 {
-  "name": "patrick-bardock-ai",
-  "version": "4.0.0",
-  "description": "Smart Multimodal WhatsApp Companion",
+  "name": "patrick-bardock-offline-genius",
+  "version": "5.0.0",
+  "description": "Ultra-Smart Offline WhatsApp Companion",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
@@ -10,7 +10,6 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "@google/genai": "^1.0.0",
     "@whiskeysockets/baileys": "6.6.0",
     "express": "4.21.1",
     "pino": "9.5.0",
