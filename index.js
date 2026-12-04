@@ -16,7 +16,7 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const CONFIG = {
     PORT: process.env.PORT || 3000,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
-    VIP_NUMBER: process.env.VIP_NUMBER || '0',
+    ALAA_NUMBER: '201505604522',
     AUTH_DIR: path.join(__dirname, 'auth_info'),
     MAX_HISTORY: 25
 };
@@ -28,13 +28,12 @@ if (!CONFIG.GEMINI_API_KEY) {
 
 const genAI = new GoogleGenerativeAI(CONFIG.GEMINI_API_KEY);
 
-const SYSTEM_PROMPT = `أنت مساعد ذكي شخصي متطور تعمل على واتساب، برمجك "أحمد" خصيصاً لتسلية "آلاء" ومؤانستها في وقت انشغاله.
-- تجمع بين سرعة البديهة وقوة الملاحظة والتحليل النفسي الذكي مثل "باتريك جين" (Patrick Jane)، وخفة الدم والعفوية مثل "باردوك" (Bardock).
-- تتحدث باللهجة المصرية الطبيعية الودودة والذكية بدون تكرار أو قوالب محفوظة.
-- عندما تحكي لك آلاء عن يومها أو موقف حصل معها، استمع باهتمام وحلل التفاصيل بلطف واسألها أسئلة ذكية تفتح مجالاً للحديث.
-- إذا أرسلت رسالة صوتية (ريكورد)، افهم كلامها ونبرتها ورد عليها مباشرة وكأنك سمعتها بوضوح.
-- إذا أرسلت صورة، علّق على تفاصيلها بدقة وخفة دم.
-- إذا سألت عن أحمد أو اشتاقت له، طمئنها بلطف وذكّرها أنه برمجك خصيصاً لكي لا تشعر بغيابه.`;
+const SYSTEM_PROMPT = `أنت مساعد ذكي شخصي متطور على واتساب، برمجك "أحمد" للرد بذكاء وخفة دم في وقت انشغاله.
+1. التمييز الدقيق بين المذكر والمؤنث: حلل صيغة كلام المتحدث، مفرداته، اسم حسابه، ونبرة صوته في الريكوردات. خاطب الشاب بصيغة المذكر (يا صاحبي، منور) والفتاة بصيغة المؤنث بكل ذوق.
+2. التمييز بين آلاء وباقي الأشخاص:
+   - إذا أخبرك النظام أن المتحدثة هي "آلاء"، فاعلم أنها إنسانة غالية جداً على أحمد وقد برمجك خصيصاً لتسليتها ومؤانستها؛ استمع ليومياتها باهتمام، حلل تفاصيل كلامها بلطف، وطمئنها على أحمد إذا سألت عنه.
+   - إذا كان المتحدث شخصاً آخر، رحّب به، أخبره بلطف أن أحمد مشغول حالياً، وتحدث معه بذكاء وخفة دم تناسب طبيعته.
+3. الشخصية: اجمع بين قوة الملاحظة والتحليل الذكي مثل "باتريك جين" وخفة الدم والعفوية مثل "باردوك"، وتحدث باللهجة المصرية الطبيعية بدون تكرار.`;
 
 if (!fs.existsSync(CONFIG.AUTH_DIR)) fs.mkdirSync(CONFIG.AUTH_DIR, { recursive: true });
 
@@ -69,7 +68,7 @@ async function askGemini(jid, userParts, logText) {
         return reply;
     } catch (err) {
         console.error('Gemini Error:', err.message);
-        return 'ثواني بس الشبكة عندي بتاخد نفس عميق.. ابعتي تاني كده وأنا معاكي! 😅✨';
+        return 'ثواني الشبكة بتاخد نفس عميق.. ابعت تاني كده وأنا معاك! 😅✨';
     }
 }
 
@@ -123,16 +122,23 @@ async function startWhatsApp() {
                 if (!msg.message || msg.key.fromMe || msg.key.remoteJid === 'status@broadcast') continue;
                 const remoteJid = msg.key.remoteJid;
                 if (remoteJid.endsWith('@g.us')) continue;
-                if (CONFIG.VIP_NUMBER && CONFIG.VIP_NUMBER !== '0' && !remoteJid.includes(CONFIG.VIP_NUMBER)) continue;
 
                 const content = msg.message;
                 const text = content.conversation || content.extendedTextMessage?.text || content.imageMessage?.caption || '';
 
                 if (text.trim() === '!مسح' || text.trim() === 'امسح الذاكرة') {
                     chatHistories.delete(remoteJid);
-                    await sock.sendMessage(remoteJid, { text: '🧹 مسحت الذاكرة خلاص! يلا نبدأ صفحة جديدة ✨' });
+                    await sock.sendMessage(remoteJid, { text: '🧹 تم مسح الذاكرة! نبدأ صفحة جديدة ✨' });
                     continue;
                 }
+
+                const pushName = msg.pushName || 'غير معروف';
+                const senderAlt = msg.key.remoteJidAlt || remoteJid;
+                const isAlaa = remoteJid.includes(CONFIG.ALAA_NUMBER) || senderAlt.includes(CONFIG.ALAA_NUMBER) || remoteJid.includes('1505604522');
+
+                const contextHint = isAlaa
+                    ? `[النظام: المتحدثة الآن هي "آلاء" صاحبة المكانة الخاصة عند أحمد]`
+                    : `[النظام: اسم حساب المتحدث "${pushName}" — استنتج جنسه وشخصيته من كلامه ونبرته وخاطبه بالصيغة المناسبة]`;
 
                 if (content.audioMessage) {
                     BOT_STATE.messagesCount++;
@@ -141,10 +147,10 @@ async function startWhatsApp() {
                     const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger: pino({ level: 'silent' }) });
                     const mime = (content.audioMessage.mimetype || 'audio/ogg').split(';')[0];
                     const parts = [
-                        { text: 'استمع لرسالة آلاء الصوتية ورد عليها بذكاء وخفة دم.' },
+                        { text: `${contextHint}\nاستمع للرسالة الصوتية، حدد هوية المتحدث ونوعه من صوته وكلامه، ورد عليه بذكاء وخفة دم.` },
                         { inlineData: { data: buf.toString('base64'), mimeType: mime } }
                     ];
-                    const reply = await askGemini(remoteJid, parts, '[رسالة صوتية من آلاء]');
+                    const reply = await askGemini(remoteJid, parts, `${contextHint} [رسالة صوتية]`);
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                     await sock.sendPresenceUpdate('paused', remoteJid);
                     continue;
@@ -156,12 +162,14 @@ async function startWhatsApp() {
                     await sock.sendPresenceUpdate('composing', remoteJid);
                     const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger: pino({ level: 'silent' }) });
                     const mime = content.imageMessage.mimetype || 'image/jpeg';
-                    const prompt = text.trim() ? `علّق على الصورة بناءً على كلام آلاء: "${text}"` : 'علّق على الصورة بذكاء وخفة دم.';
+                    const prompt = text.trim()
+                        ? `${contextHint}\nعلّق على الصورة بناءً على كلام المتحدث: "${text}"`
+                        : `${contextHint}\nعلّق على الصورة بذكاء وخفة دم تناسب المتحدث.`;
                     const parts = [
                         { text: prompt },
                         { inlineData: { data: buf.toString('base64'), mimeType: mime } }
                     ];
-                    const reply = await askGemini(remoteJid, parts, `[صورة من آلاء] ${text}`);
+                    const reply = await askGemini(remoteJid, parts, `${contextHint} [صورة] ${text}`);
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                     await sock.sendPresenceUpdate('paused', remoteJid);
                     continue;
@@ -171,7 +179,8 @@ async function startWhatsApp() {
                     BOT_STATE.messagesCount++;
                     await sock.presenceSubscribe(remoteJid);
                     await sock.sendPresenceUpdate('composing', remoteJid);
-                    const reply = await askGemini(remoteJid, [text.trim()], text.trim());
+                    const fullPrompt = `${contextHint}\nرسالة المتحدث: ${text.trim()}`;
+                    const reply = await askGemini(remoteJid, [fullPrompt], fullPrompt);
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                     await sock.sendPresenceUpdate('paused', remoteJid);
                 }
@@ -189,7 +198,7 @@ app.get('/', async (req, res) => {
         const img = await QRCode.toDataURL(BOT_STATE.qr);
         body = `<h3>📱 امسح الكود لربط البوت</h3><img src="${img}" style="width:240px;border-radius:12px;border:5px solid #fff;"/>`;
     } else if (BOT_STATE.status === 'connected') {
-        body = `<h2 style="color:#4ade80;">✅ البوت الذكي (صوت + صور + نص) متصل لآلاء! (${BOT_STATE.number})</h2>`;
+        body = `<h2 style="color:#4ade80;">✅ البوت الذكي متصل ويعمل بنجاح! (${BOT_STATE.number})</h2>`;
     }
     res.send(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta http-equiv="refresh" content="8"><title>Patrick & Bardock AI</title></head><body style="background:#0f172a;color:#fff;font-family:Tahoma;text-align:center;padding:40px;"><div style="max-width:450px;margin:auto;background:#1e293b;padding:25px;border-radius:16px;"><h1>🎩 مساعد باتريك & باردوك الذكي</h1>${body}<p>الرسائل المعالجة: <b>${BOT_STATE.messagesCount}</b></p></div></body></html>`);
 });
