@@ -1,0 +1,19 @@
+{
+  "name": "patrick-bardock-ai",
+  "version": "3.0.0",
+  "description": "Smart Multimodal WhatsApp Companion for Alaa",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.21.0",
+    "@whiskeysockets/baileys": "6.6.0",
+    "express": "4.21.1",
+    "pino": "9.5.0",
+    "qrcode": "1.5.4"
+  }
+}
